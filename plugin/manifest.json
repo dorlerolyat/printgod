@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "id": "dorlerolyat.printgod",
+  "name": "PrintGod",
+  "version": "0.1.0",
+  "author": "dorlerolyat",
+  "description": "Quick capture and styled printing launcher",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "BarWidget.qml" },
+  "barWidget": {
+    "displayName": "PrintGod",
+    "description": "Capture, style, and print anything",
+    "category": "Tools",
+    "allowMultiple": false,
+    "defaultSection": "left"
+  }
+}

@@ -1,0 +1,676 @@
+/* Shared print stylesheets used in BOTH the live preview and exported PDF. */
+
+.pg-doc {
+  --pg-accent: #2563eb;
+  --pg-accent-soft: color-mix(in srgb, var(--pg-accent) 11%, white);
+  --pg-accent-mid: color-mix(in srgb, var(--pg-accent) 28%, white);
+  --pg-accent-deep: color-mix(in srgb, var(--pg-accent) 78%, black);
+  --pg-font-body: "Inter", "Noto Sans", "DejaVu Sans", system-ui, sans-serif;
+  --pg-font-heading: var(--pg-font-body);
+  --pg-font-size: 11pt;
+  --pg-line-height: 1.42;
+  --pg-cols: 1;
+  --pg-space: 1em;
+
+  box-sizing: border-box;
+  width: 100%;
+  font-family: var(--pg-font-body);
+  font-size: var(--pg-font-size);
+  line-height: var(--pg-line-height);
+  color: #16181d;
+  background: #ffffff;
+  column-count: var(--pg-cols);
+  column-gap: 0.34in;
+  column-fill: balance;
+  overflow-wrap: break-word;
+  word-break: break-word;
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
+
+.pg-doc *, .pg-doc *::before, .pg-doc *::after {
+  box-sizing: border-box;
+}
+
+.pg-doc > *:first-child { margin-top: 0; }
+.pg-doc > *:last-child { margin-bottom: 0; }
+
+.pg-doc h1, .pg-doc h2, .pg-doc h3, .pg-doc h4 {
+  font-family: var(--pg-font-heading);
+  line-height: 1.18;
+  color: #0f1115;
+  break-after: avoid;
+  page-break-after: avoid;
+}
+
+.pg-doc h1 {
+  font-size: 1.85em;
+  margin: 0 0 calc(var(--pg-space) * 0.65);
+  column-span: all;
+}
+.pg-doc h2 {
+  font-size: 1.28em;
+  margin: calc(var(--pg-space) * 1.0) 0 calc(var(--pg-space) * 0.4);
+}
+.pg-doc h3 {
+  font-size: 1.08em;
+  margin: calc(var(--pg-space) * 0.78) 0 calc(var(--pg-space) * 0.3);
+}
+
+.pg-doc p { margin: 0 0 calc(var(--pg-space) * 0.72); }
+.pg-doc ul, .pg-doc ol {
+  margin: 0 0 calc(var(--pg-space) * 0.75);
+  padding-left: 1.35em;
+}
+.pg-doc li {
+  margin-bottom: calc(var(--pg-space) * 0.36);
+  break-inside: avoid;
+  page-break-inside: avoid;
+}
+
+.pg-doc hr {
+  border: 0;
+  border-top: 1px solid #d4d8e1;
+  margin: calc(var(--pg-space) * 0.9) 0;
+  column-span: all;
+}
+
+.pg-doc img {
+  max-width: 100%;
+  height: auto;
+  display: block;
+  margin: calc(var(--pg-space) * 0.6) auto;
+  border-radius: 4px;
+}
+
+.pg-doc table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: calc(var(--pg-space) * 0.75) 0;
+  font-size: 0.94em;
+  break-inside: avoid;
+}
+.pg-doc th, .pg-doc td {
+  border: 1px solid #d5dae3;
+  padding: 0.38em 0.55em;
+  text-align: left;
+  vertical-align: top;
+}
+.pg-doc th {
+  background: var(--pg-accent-soft);
+  font-weight: 600;
+}
+
+.pg-doc blockquote, .pg-doc .pg-callout {
+  margin: calc(var(--pg-space) * 0.75) 0;
+  padding: 0.6em 0.85em;
+  border-left: 3.5px solid var(--pg-accent);
+  background: var(--pg-accent-soft);
+  border-radius: 0 6px 6px 0;
+  break-inside: avoid;
+}
+
+.pg-doc pre, .pg-doc code {
+  font-family: "JetBrains Mono", "DejaVu Sans Mono", monospace;
+  font-size: 0.88em;
+}
+.pg-doc pre {
+  background: #f3f5f8;
+  border: 1px solid #dde2ea;
+  border-radius: 5px;
+  padding: 0.6em 0.8em;
+  white-space: pre-wrap;
+  break-inside: avoid;
+}
+
+/* Helper classes (used by Recipe extractor & AI Zhuzh) */
+.pg-doc .pg-recipe-header {
+  column-span: all;
+  margin-bottom: calc(var(--pg-space) * 0.9);
+  padding-bottom: calc(var(--pg-space) * 0.65);
+  border-bottom: 2px solid var(--pg-accent);
+}
+.pg-doc .pg-lead {
+  font-size: 0.96em;
+  color: #4b5563;
+  margin-bottom: calc(var(--pg-space) * 0.5);
+}
+.pg-doc .pg-meta-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.45em;
+  margin-top: 0.4em;
+}
+.pg-doc .pg-pill {
+  display: inline-block;
+  font-size: 0.84em;
+  padding: 0.22em 0.65em;
+  border-radius: 999px;
+  background: var(--pg-accent-soft);
+  border: 1px solid var(--pg-accent-mid);
+  color: #111827;
+}
+.pg-doc .pg-checklist {
+  list-style: none;
+  padding-left: 0;
+}
+.pg-doc .pg-checklist li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45em;
+}
+.pg-doc .pg-checklist input[type="checkbox"] {
+  margin-top: 0.25em;
+  accent-color: var(--pg-accent);
+  width: 1em;
+  height: 1em;
+  flex-shrink: 0;
+}
+.pg-doc .pg-steps {
+  counter-reset: pgstep;
+  list-style: none;
+  padding-left: 0;
+}
+.pg-doc .pg-steps > li {
+  counter-increment: pgstep;
+  position: relative;
+  padding-left: 2em;
+  margin-bottom: calc(var(--pg-space) * 0.52);
+  break-inside: avoid;
+}
+.pg-doc .pg-steps > li::before {
+  content: counter(pgstep);
+  position: absolute;
+  left: 0;
+  top: 0.08em;
+  width: 1.45em;
+  height: 1.45em;
+  border-radius: 50%;
+  background: var(--pg-accent);
+  color: #ffffff;
+  font-size: 0.82em;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.pg-doc .pg-grid-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.9em;
+  column-span: all;
+}
+.pg-doc .pg-card {
+  border: 1px solid #d5dae3;
+  border-radius: 8px;
+  padding: 0.7em 0.9em;
+  break-inside: avoid;
+}
+
+/* ==================== PRESETS (work on ANY HTML, even plain p/ul/ol/strong) ==================== */
+
+/* 1. Clean (default) */
+.pg-doc.preset-clean h1 {
+  border-bottom: 2.5px solid var(--pg-accent);
+  padding-bottom: 0.22em;
+  color: #0f172a;
+}
+.pg-doc.preset-clean h2,
+.pg-doc.preset-clean h3 {
+  border-bottom: 1.5px solid #e2e6ee;
+  padding-bottom: 0.16em;
+}
+.pg-doc.preset-clean li::marker {
+  color: var(--pg-accent);
+  font-weight: 700;
+}
+
+/* 2. Recipe Card */
+.pg-doc.preset-recipe {
+  --pg-accent: #c2410c;
+  --pg-font-heading: "Georgia", "Noto Serif", "DejaVu Serif", serif;
+  background: #fffdfb;
+  border: 2px solid var(--pg-accent-mid);
+  border-top: 8px solid var(--pg-accent);
+  border-radius: 14px;
+  padding: 0.24in;
+}
+.pg-doc.preset-recipe .pg-recipe-header {
+  background: var(--pg-accent-soft);
+  border: 1.5px solid var(--pg-accent-mid);
+  border-radius: 10px;
+  padding: 0.8em 1.05em;
+}
+.pg-doc.preset-recipe > h1 {
+  background: var(--pg-accent-soft);
+  border: 1.5px solid var(--pg-accent-mid);
+  border-radius: 10px;
+  padding: 0.45em 0.7em;
+  color: var(--pg-accent-deep);
+  text-align: center;
+}
+.pg-doc.preset-recipe .pg-recipe-header h1 {
+  color: var(--pg-accent-deep);
+  margin-bottom: 0.22em;
+  background: transparent;
+  border: 0;
+  padding: 0;
+}
+.pg-doc.preset-recipe h2,
+.pg-doc.preset-recipe h3 {
+  color: var(--pg-accent-deep);
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  font-size: 0.96em;
+  font-family: var(--pg-font-body);
+  border-bottom: 2px solid var(--pg-accent-mid);
+  padding-bottom: 0.18em;
+}
+.pg-doc.preset-recipe .pg-ingredients {
+  background: #ffffff;
+  border: 1px solid var(--pg-accent-mid);
+  border-radius: 8px;
+  padding: 0.75em 0.95em;
+  margin-bottom: var(--pg-space);
+  break-inside: avoid;
+}
+/* Auto-style plain <ol> as numbered terracotta circles & plain <ul> as printed checkboxes */
+.pg-doc.preset-recipe ol:not(.pg-steps) {
+  counter-reset: pgstep;
+  list-style: none;
+  padding-left: 0;
+}
+.pg-doc.preset-recipe ol:not(.pg-steps) > li {
+  counter-increment: pgstep;
+  position: relative;
+  padding: 0.42em 0.55em 0.42em 2.15em;
+  margin-bottom: calc(var(--pg-space) * 0.48);
+  background: #ffffff;
+  border: 1px solid #f1e6df;
+  border-radius: 8px;
+}
+.pg-doc.preset-recipe ol:not(.pg-steps) > li::before {
+  content: counter(pgstep);
+  position: absolute;
+  left: 0.48em;
+  top: 0.45em;
+  width: 1.35em;
+  height: 1.35em;
+  border-radius: 50%;
+  background: var(--pg-accent);
+  color: #ffffff;
+  font-size: 0.8em;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.pg-doc.preset-recipe ul:not(.pg-checklist) {
+  list-style: none;
+  padding-left: 0;
+}
+.pg-doc.preset-recipe ul:not(.pg-checklist) > li {
+  position: relative;
+  padding-left: 1.45em;
+}
+.pg-doc.preset-recipe ul:not(.pg-checklist) > li::before {
+  content: "";
+  position: absolute;
+  left: 0.1em;
+  top: 0.34em;
+  width: 0.85em;
+  height: 0.85em;
+  border: 1.5px solid var(--pg-accent);
+  border-radius: 3px;
+  background: #ffffff;
+}
+.pg-doc.preset-recipe strong,
+.pg-doc.preset-recipe b {
+  color: var(--pg-accent-deep);
+}
+
+/* 3. Fun / Playful */
+.pg-doc.preset-fun {
+  --pg-accent: #7c3aed;
+  border: 3px dashed var(--pg-accent-mid);
+  border-radius: 18px;
+  padding: 0.24in;
+  background: color-mix(in srgb, var(--pg-accent) 3.5%, white);
+}
+.pg-doc.preset-fun h1 {
+  background: linear-gradient(135deg, var(--pg-accent), color-mix(in srgb, var(--pg-accent) 70%, #ec4899));
+  color: #ffffff;
+  padding: 0.5em 0.75em;
+  border-radius: 14px;
+  text-align: center;
+  box-shadow: 0 4px 0 var(--pg-accent-mid);
+}
+.pg-doc.preset-fun .pg-recipe-header {
+  border-bottom: 0;
+  text-align: center;
+}
+.pg-doc.preset-fun .pg-meta-row {
+  justify-content: center;
+}
+.pg-doc.preset-fun h2,
+.pg-doc.preset-fun h3 {
+  display: inline-block;
+  background: var(--pg-accent-soft);
+  color: var(--pg-accent-deep);
+  padding: 0.2em 0.7em;
+  border-radius: 999px;
+  border: 1.5px solid var(--pg-accent-mid);
+}
+.pg-doc.preset-fun ol:not(.pg-steps) {
+  counter-reset: pgstep;
+  list-style: none;
+  padding-left: 0;
+}
+.pg-doc.preset-fun ol:not(.pg-steps) > li {
+  counter-increment: pgstep;
+  position: relative;
+  padding: 0.48em 0.65em 0.48em 2.25em;
+  margin-bottom: calc(var(--pg-space) * 0.52);
+  background: #ffffff;
+  border: 1.5px solid var(--pg-accent-mid);
+  border-radius: 12px;
+}
+.pg-doc.preset-fun ol:not(.pg-steps) > li::before {
+  content: counter(pgstep);
+  position: absolute;
+  left: 0.48em;
+  top: 0.48em;
+  width: 1.4em;
+  height: 1.4em;
+  border-radius: 7px;
+  background: var(--pg-accent);
+  color: #ffffff;
+  font-size: 0.8em;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.pg-doc.preset-fun ul:not(.pg-checklist) > li::marker {
+  content: "✦ ";
+  color: var(--pg-accent);
+  font-weight: 700;
+}
+.pg-doc.preset-fun strong,
+.pg-doc.preset-fun b {
+  color: var(--pg-accent-deep);
+  background: var(--pg-accent-soft);
+  padding: 0 0.2em;
+  border-radius: 4px;
+}
+.pg-doc.preset-fun .pg-callout,
+.pg-doc.preset-fun blockquote {
+  border-left-width: 5px;
+  border-radius: 12px;
+  background: #ffffff;
+  border-top: 1.5px solid var(--pg-accent-mid);
+  border-right: 1.5px solid var(--pg-accent-mid);
+  border-bottom: 1.5px solid var(--pg-accent-mid);
+}
+
+/* 4. Formal / Editorial */
+.pg-doc.preset-formal {
+  --pg-accent: #1e293b;
+  --pg-font-heading: "Georgia", "Noto Serif", "DejaVu Serif", serif;
+  --pg-font-body: "Georgia", "Noto Serif", "DejaVu Serif", serif;
+  color: #111827;
+  border: 4px double #1e293b;
+  padding: 0.28in;
+  column-rule: 1px solid #cbd5e1;
+}
+.pg-doc.preset-formal h1 {
+  text-align: center;
+  font-weight: 700;
+  font-size: 1.75em;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  border-top: 1px solid #1e293b;
+  border-bottom: 2px solid #1e293b;
+  padding: 0.38em 0.4em;
+  color: #0f172a;
+}
+.pg-doc.preset-formal .pg-recipe-header {
+  border-bottom: 0;
+  text-align: center;
+}
+.pg-doc.preset-formal .pg-meta-row {
+  justify-content: center;
+}
+.pg-doc.preset-formal h2,
+.pg-doc.preset-formal h3 {
+  font-size: 1.08em;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  border-bottom: 1px solid #94a3b8;
+  padding-bottom: 0.18em;
+  color: #1e293b;
+}
+.pg-doc.preset-formal ol > li::marker {
+  font-family: var(--pg-font-heading);
+  font-weight: 700;
+  color: #1e293b;
+}
+.pg-doc.preset-formal .pg-pill {
+  border-radius: 0;
+  background: transparent;
+  border: 1px solid #64748b;
+  text-transform: uppercase;
+  font-size: 0.78em;
+  letter-spacing: 0.06em;
+}
+.pg-doc.preset-formal strong,
+.pg-doc.preset-formal b {
+  color: #0f172a;
+}
+
+/* 5. Ink-Saver (pure monochrome, zero solid fills) */
+.pg-doc.preset-ink-saver {
+  --pg-accent: #111111;
+  --pg-accent-soft: #ffffff;
+  --pg-accent-mid: #444444;
+  --pg-accent-deep: #000000;
+  color: #000000;
+  background: #ffffff;
+  border: 0;
+  padding: 0;
+  --pg-space: 0.72em;
+}
+.pg-doc.preset-ink-saver .pg-steps > li::before {
+  background: #ffffff;
+  color: #000000;
+  border: 1.5px solid #000000;
+}
+.pg-doc.preset-ink-saver .pg-recipe-header,
+.pg-doc.preset-ink-saver .pg-callout,
+.pg-doc.preset-ink-saver th,
+.pg-doc.preset-ink-saver pre {
+  background: #ffffff;
+  border-color: #000000;
+}
+.pg-doc.preset-ink-saver h1 {
+  font-size: 1.55em;
+  border-bottom: 1.5px solid #000000;
+  padding-bottom: 0.16em;
+}
+.pg-doc.preset-ink-saver h2,
+.pg-doc.preset-ink-saver h3 {
+  border-bottom: 1px solid #666666;
+  padding-bottom: 0.1em;
+}
+
+/* 6. Color Pop */
+.pg-doc.preset-color-pop {
+  --pg-accent: #0d9488;
+  border-left: 10px solid var(--pg-accent);
+  padding: 0.08in 0.08in 0.08in 0.24in;
+}
+.pg-doc.preset-color-pop h1 {
+  border-left: 6px solid var(--pg-accent);
+  padding: 0.38em 0.6em;
+  background: var(--pg-accent-soft);
+  color: var(--pg-accent-deep);
+  border-radius: 0 8px 8px 0;
+}
+.pg-doc.preset-color-pop h2,
+.pg-doc.preset-color-pop h3 {
+  background: var(--pg-accent);
+  color: #ffffff;
+  padding: 0.26em 0.6em;
+  border-radius: 6px;
+  font-size: 1.06em;
+}
+.pg-doc.preset-color-pop ol:not(.pg-steps) {
+  counter-reset: pgstep;
+  list-style: none;
+  padding-left: 0;
+}
+.pg-doc.preset-color-pop ol:not(.pg-steps) > li {
+  counter-increment: pgstep;
+  position: relative;
+  padding: 0.45em 0.6em 0.45em 2.15em;
+  margin-bottom: calc(var(--pg-space) * 0.48);
+  background: var(--pg-accent-soft);
+  border-left: 3.5px solid var(--pg-accent);
+  border-radius: 0 8px 8px 0;
+}
+.pg-doc.preset-color-pop ol:not(.pg-steps) > li::before {
+  content: counter(pgstep);
+  position: absolute;
+  left: 0.55em;
+  top: 0.42em;
+  font-size: 1.05em;
+  font-weight: 900;
+  color: var(--pg-accent-deep);
+}
+.pg-doc.preset-color-pop ul:not(.pg-checklist) > li::marker {
+  color: var(--pg-accent);
+  font-size: 1.15em;
+}
+.pg-doc.preset-color-pop strong,
+.pg-doc.preset-color-pop b {
+  color: var(--pg-accent-deep);
+}
+
+/* 7. Bold / Sign */
+.pg-doc.preset-bold {
+  --pg-accent: #dc2626;
+  border: 6px solid var(--pg-accent);
+  padding: 0.24in;
+  font-weight: 500;
+}
+.pg-doc.preset-bold h1 {
+  font-size: 2.15em;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: -0.015em;
+  text-align: center;
+  background: var(--pg-accent);
+  color: #ffffff;
+  padding: 0.4em 0.55em;
+  margin-bottom: calc(var(--pg-space) * 0.75);
+}
+.pg-doc.preset-bold h2,
+.pg-doc.preset-bold h3 {
+  font-size: 1.35em;
+  font-weight: 900;
+  text-transform: uppercase;
+  color: var(--pg-accent);
+  border-bottom: 3px solid var(--pg-accent);
+  padding-bottom: 0.1em;
+}
+.pg-doc.preset-bold ol:not(.pg-steps) {
+  counter-reset: pgstep;
+  list-style: none;
+  padding-left: 0;
+}
+.pg-doc.preset-bold ol:not(.pg-steps) > li {
+  counter-increment: pgstep;
+  position: relative;
+  padding: 0.35em 0 0.35em 2.1em;
+  border-bottom: 2px solid #e5e7eb;
+}
+.pg-doc.preset-bold ol:not(.pg-steps) > li:last-child {
+  border-bottom: 0;
+}
+.pg-doc.preset-bold ol:not(.pg-steps) > li::before {
+  content: counter(pgstep);
+  position: absolute;
+  left: 0;
+  top: 0.3em;
+  width: 1.45em;
+  height: 1.45em;
+  background: #111111;
+  color: #ffffff;
+  font-size: 0.85em;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.pg-doc.preset-bold strong,
+.pg-doc.preset-bold b {
+  font-weight: 800;
+  color: #000000;
+  text-decoration: underline;
+  text-decoration-color: var(--pg-accent);
+  text-decoration-thickness: 2.5px;
+  text-underline-offset: 2px;
+}
+
+/* Image & PDF page rendering inside paper */
+.pg-doc.mode-image {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: var(--pg-img-ay, center);
+  align-content: var(--pg-img-ay, center);
+  justify-content: var(--pg-img-ax, center);
+  gap: 0.18in;
+  width: 100%;
+  height: 100%;
+  column-count: 1;
+  border: 0 !important;
+  padding: 0 !important;
+  background: #ffffff !important;
+  overflow: hidden;
+}
+.pg-doc.mode-image img.pg-main-img {
+  margin: 0;
+  border-radius: 0;
+  width: var(--pg-img-w, 100%);
+  height: var(--pg-img-h, 100%);
+  max-width: none;
+  object-fit: var(--pg-img-fit, contain);
+  flex: 0 0 auto;
+}
+.pg-doc.mode-image.cut-border img.pg-main-img {
+  border: 1px dashed #9ca3af;
+}
+.pg-doc.mode-pdf {
+  column-count: 1;
+  border: 0 !important;
+  padding: 0 !important;
+  background: #ffffff !important;
+}
+.pg-pdf-page {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  page-break-after: always;
+  break-after: page;
+  width: 100%;
+}
+.pg-pdf-page:last-child {
+  page-break-after: auto;
+  break-after: auto;
+}
+.pg-pdf-page img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  margin: 0;
+}

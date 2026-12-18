@@ -1,0 +1,8 @@
+{
+  "tooltip": "PrintGod — Left click: menu, Right click: capture region",
+  "title": "PrintGod",
+  "action.region": "Capture Region (Image)",
+  "action.ocr": "Capture Text (OCR)",
+  "action.clipboard": "Print Clipboard / URL",
+  "action.open": "Open Studio / File"
+}

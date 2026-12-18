@@ -1,0 +1,9 @@
+[project]
+name = "printgod"
+version = "0.1.0"
+description = "Omarchy-native quick capture and WYSIWYG print studio"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+printgod = "printgod.__main__:main"

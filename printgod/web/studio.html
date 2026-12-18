@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>PrintGod</title>
+  <link rel="stylesheet" href="studio.css">
+  <link rel="stylesheet" href="presets.css">
+  <script src="qrc:///qtwebchannel/qwebchannel.js"></script>
+</head>
+<body>
+  <div class="app">
+    <!-- Top toolbar -->
+    <header class="topbar">
+      <div class="topbar-group">
+        <span class="brand">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+          PrintGod
+        </span>
+        <button id="btn-region" title="Capture screen region as image">Region</button>
+        <button id="btn-ocr" title="Capture screen region and extract editable text">OCR</button>
+        <button id="btn-clipboard" title="Load clipboard (image, HTML, URL, text)">Clipboard</button>
+        <button id="btn-url" title="Fetch URL in reader mode (recipe-aware)">URL</button>
+        <button id="btn-file" title="Open file (PDF, image, MD, TXT, HTML)">File</button>
+      </div>
+
+      <input id="doc-title" class="doc-title" type="text" value="Untitled" aria-label="Document title">
+
+      <div class="topbar-group">
+        <button id="btn-undo" class="sm" disabled title="Undo (Ctrl+Z)">↶ Undo</button>
+        <button id="btn-redo" class="sm" disabled title="Redo (Ctrl+Shift+Z)">↷</button>
+        <button id="btn-edit" class="sm" title="Edit text directly on the page">Edit Text</button>
+        <button id="btn-guides" class="sm active" title="Toggle margin guide">Guides</button>
+        <select id="zoom-select" style="width: 78px;" title="Preview zoom">
+          <option value="fit">Fit</option>
+          <option value="0.6">60%</option>
+          <option value="0.75">75%</option>
+          <option value="0.9">90%</option>
+          <option value="1">100%</option>
+          <option value="1.25">125%</option>
+        </select>
+        <span id="page-badge" class="badge">1 pg</span>
+      </div>
+    </header>
+
+    <!-- Live paper preview -->
+    <main id="canvas-wrap" class="canvas-wrap">
+      <div id="sheet-stage" class="sheet-stage">
+        <div id="paper-sheet" class="paper-sheet">
+          <div id="paper-inner" class="paper-inner show-guides">
+            <div id="doc-root" class="pg-doc preset-clean"></div>
+          </div>
+          <div id="break-lines"></div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Inspector sidebar -->
+    <aside class="sidebar">
+      <div class="sidebar-scroll">
+        <!-- Style Presets (HTML/text mode) -->
+        <section id="sec-style" class="section">
+          <div class="section-title">
+            <span>Style &amp; Vibe</span>
+            <span id="fill-badge" class="badge hidden"></span>
+          </div>
+          <div class="preset-grid" id="preset-grid"></div>
+
+          <div class="row-label"><span>Accent Color</span></div>
+          <div class="swatches" id="swatch-row"></div>
+
+          <div class="row">
+            <div>
+              <div class="row-label"><span>Body Font</span></div>
+              <select id="font-body"></select>
+            </div>
+            <div>
+              <div class="row-label"><span>Heading</span></div>
+              <select id="font-heading"></select>
+            </div>
+          </div>
+        </section>
+
+        <!-- Layout & Fill-to-Page (HTML/text mode) -->
+        <section id="sec-layout" class="section">
+          <div class="section-title"><span>Layout &amp; Auto-Fit</span></div>
+
+          <div class="row">
+            <button id="btn-fill-page" class="primary" title="Automatically scale font, spacing, and columns to fill the target page count">✨ Fill Page</button>
+            <select id="target-pages" title="Target page count" style="max-width: 92px;">
+              <option value="1" selected>1 page</option>
+              <option value="2">2 pages</option>
+              <option value="3">3 pages</option>
+              <option value="4">4 pages</option>
+            </select>
+            <select id="cols-select" title="Columns" style="max-width: 92px;">
+              <option value="auto" selected>Auto col</option>
+              <option value="1">1 col</option>
+              <option value="2">2 cols</option>
+            </select>
+          </div>
+
+          <div>
+            <div class="row-label">
+              <span>Margins</span>
+              <span id="margin-val">0.50 in</span>
+            </div>
+            <input id="margin-slider" type="range" min="0" max="1.25" step="0.05" value="0.5">
+            <div class="pill-wrap" style="margin-top:4px;">
+              <button class="sm margin-preset" data-m="0">None</button>
+              <button class="sm margin-preset" data-m="0.25">Tight 0.25"</button>
+              <button class="sm margin-preset" data-m="0.5">Normal 0.5"</button>
+              <button class="sm margin-preset" data-m="0.85">Wide 0.85"</button>
+            </div>
+          </div>
+
+          <div id="text-sliders">
+            <div>
+              <div class="row-label">
+                <span>Font Size</span>
+                <span id="font-size-val">11.0 pt</span>
+              </div>
+              <input id="font-size-slider" type="range" min="7.5" max="32" step="0.5" value="11">
+            </div>
+            <div>
+              <div class="row-label">
+                <span>Line Spacing</span>
+                <span id="line-height-val">1.40</span>
+              </div>
+              <input id="line-height-slider" type="range" min="1.15" max="1.85" step="0.03" value="1.40">
+            </div>
+          </div>
+        </section>
+
+        <!-- Image sizing & cleanup tools (Image mode) -->
+        <section id="sec-image" class="section hidden">
+          <div class="section-title">
+            <span>Image Size &amp; Position</span>
+            <span id="img-dim-badge" class="badge"></span>
+          </div>
+
+          <div class="row">
+            <select id="img-fit" title="Sizing mode">
+              <option value="contain" selected>Fit (keep ratio)</option>
+              <option value="cover">Fill page (crop)</option>
+              <option value="fill">Stretch</option>
+              <option value="exact">Exact size (in)</option>
+            </select>
+          </div>
+
+          <div id="img-scale-wrap">
+            <div class="row-label">
+              <span>Scale</span>
+              <span id="img-scale-val">100%</span>
+            </div>
+            <input id="img-scale-slider" type="range" min="10" max="150" step="1" value="100">
+            <div class="pill-wrap" style="margin-top:4px;">
+              <button class="sm img-scale-preset" data-s="25">25%</button>
+              <button class="sm img-scale-preset" data-s="50">50%</button>
+              <button class="sm img-scale-preset" data-s="75">75%</button>
+              <button class="sm img-scale-preset" data-s="100">100%</button>
+            </div>
+          </div>
+
+          <div>
+            <div class="row-label"><span>Quick Print Sizes (inches)</span></div>
+            <div class="pill-wrap">
+              <button class="sm img-size-preset" data-w="4" data-h="6">4×6</button>
+              <button class="sm img-size-preset" data-w="6" data-h="4">6×4</button>
+              <button class="sm img-size-preset" data-w="5" data-h="7">5×7</button>
+              <button class="sm img-size-preset" data-w="8" data-h="10">8×10</button>
+              <button class="sm img-size-preset" data-w="7.5" data-h="5">Half</button>
+              <button class="sm img-size-preset" data-w="3.75" data-h="5">Quarter</button>
+              <button class="sm img-size-preset" data-w="2.5" data-h="3.5">Wallet</button>
+            </div>
+          </div>
+
+          <div class="row">
+            <div>
+              <div class="row-label"><span>W (in)</span></div>
+              <input id="img-w-in" type="number" min="0.5" max="20" step="0.1" value="4.0">
+            </div>
+            <div>
+              <div class="row-label"><span>H (in)</span></div>
+              <input id="img-h-in" type="number" min="0.5" max="20" step="0.1" value="6.0">
+            </div>
+            <label style="flex:0 0 auto; font-size:11.5px; color:var(--muted); display:flex; align-items:center; gap:4px; margin-top:14px; cursor:pointer;" title="Keep aspect ratio when typing W or H">
+              <input id="img-lock-ratio" type="checkbox" checked> Lock
+            </label>
+          </div>
+
+          <div class="row" style="align-items:flex-start; gap:12px;">
+            <div>
+              <div class="row-label" style="margin-bottom:4px;"><span>Position</span></div>
+              <div class="align-grid" id="img-align-grid" title="Position on page">
+                <button class="align-btn" data-x="flex-start" data-y="flex-start" title="Top Left"></button>
+                <button class="align-btn" data-x="center" data-y="flex-start" title="Top Center"></button>
+                <button class="align-btn" data-x="flex-end" data-y="flex-start" title="Top Right"></button>
+                <button class="align-btn" data-x="flex-start" data-y="center" title="Middle Left"></button>
+                <button class="align-btn active" data-x="center" data-y="center" title="Center"></button>
+                <button class="align-btn" data-x="flex-end" data-y="center" title="Middle Right"></button>
+                <button class="align-btn" data-x="flex-start" data-y="flex-end" title="Bottom Left"></button>
+                <button class="align-btn" data-x="center" data-y="flex-end" title="Bottom Center"></button>
+                <button class="align-btn" data-x="flex-end" data-y="flex-end" title="Bottom Right"></button>
+              </div>
+            </div>
+            <div style="display:flex; flex-direction:column; gap:6px; margin-top:16px;">
+              <label style="font-size:11.5px; color:var(--muted); display:flex; align-items:center; gap:5px; cursor:pointer;" title="Print a faint dashed cut line around the image">
+                <input id="img-cut-border" type="checkbox"> Cut border
+              </label>
+              <button id="btn-img-tile" class="sm" title="Repeat image to fit 2 per page (e.g. two 4x6 labels)">Repeat: 1×</button>
+            </div>
+          </div>
+
+          <div class="section-title" style="margin-top:4px;"><span>Image Cleanup</span></div>
+          <div class="pill-wrap">
+            <button id="btn-img-trim" class="sm">Auto-Trim</button>
+            <button id="btn-img-invert" class="sm">Invert Dark</button>
+            <button id="btn-img-wb" class="sm">Whiteboard</button>
+            <button id="btn-img-rot" class="sm">Rotate 90°</button>
+            <button id="btn-img-reset" class="sm">Reset</button>
+          </div>
+          <button id="btn-img-ocr" class="primary">Extract &amp; Reflow (OCR)</button>
+        </section>
+
+        <!-- PDF tools (PDF mode) -->
+        <section id="sec-pdf" class="section hidden">
+          <div class="section-title"><span>PDF Pages</span></div>
+          <div class="row">
+            <input id="pdf-pages" type="text" placeholder="e.g. 1, 3-5 or all" value="all">
+            <button id="btn-pdf-apply" class="sm" style="flex:0 0 auto;">Apply</button>
+          </div>
+          <button id="btn-pdf-extract" class="primary">Extract Text &amp; Reflow</button>
+        </section>
+
+        <!-- Optional AI Zhuzh (HTML/text mode) -->
+        <section id="sec-ai" class="section">
+          <div class="section-title">
+            <span>AI Zhuzh (Optional)</span>
+            <span id="ai-status" class="badge hidden"></span>
+          </div>
+          <div class="row">
+            <select id="ai-backend" title="AI CLI backend"></select>
+            <select id="ollama-model" class="hidden" title="Ollama model"></select>
+          </div>
+          <div class="pill-wrap">
+            <button class="sm ai-pill" data-mode="recipe_card">Recipe Card</button>
+            <button class="sm ai-pill" data-mode="fun">Make it Fun</button>
+            <button class="sm ai-pill" data-mode="formal">Make it Formal</button>
+            <button class="sm ai-pill" data-mode="colorize">Colorize</button>
+            <button class="sm ai-pill" data-mode="compact">Compact</button>
+          </div>
+          <div class="row">
+            <input id="ai-custom" type="text" placeholder="Custom: e.g. 4x6 fridge card...">
+            <button id="btn-ai-run" class="sm" style="flex:0 0 auto;">Run</button>
+          </div>
+        </section>
+      </div>
+
+      <!-- Sticky Printer Footer -->
+      <footer class="print-footer">
+        <div id="printer-nudge" class="printer-nudge hidden">
+          <span>Colorful style on B&amp;W laser</span>
+          <button id="btn-switch-color">Use Color</button>
+        </div>
+
+        <div class="row">
+          <select id="printer-select" aria-label="Printer"></select>
+          <span id="printer-cap" class="printer-pill bw" style="flex:0 0 auto;">B&amp;W</span>
+        </div>
+
+        <div class="row">
+          <select id="paper-select" aria-label="Paper size"></select>
+          <select id="orient-select" aria-label="Orientation" style="max-width: 105px;">
+            <option value="portrait" selected>Portrait</option>
+            <option value="landscape">Landscape</option>
+          </select>
+        </div>
+
+        <div class="row">
+          <select id="duplex-select" aria-label="Duplex">
+            <option value="None">1-sided</option>
+            <option value="DuplexNoTumble">2-sided (long)</option>
+            <option value="DuplexTumble">2-sided (short)</option>
+          </select>
+          <input id="copies-input" type="number" min="1" max="99" value="1" title="Copies" style="max-width: 62px;">
+          <label id="borderless-wrap" class="row hidden" style="flex:0 0 auto; font-size:11.5px; color:var(--muted); gap:4px; cursor:pointer;">
+            <input id="borderless-chk" type="checkbox"> Borderless
+          </label>
+        </div>
+
+        <div class="print-actions">
+          <button id="btn-save-pdf">Save PDF</button>
+          <button id="btn-print" class="primary">Print</button>
+        </div>
+      </footer>
+    </aside>
+  </div>
+
+  <!-- URL Modal -->
+  <div id="url-modal" class="modal-backdrop">
+    <div class="modal">
+      <h3>Fetch URL (Reader &amp; Recipe Mode)</h3>
+      <input id="url-input" type="text" placeholder="https://...">
+      <div class="row" style="justify-content:flex-end;">
+        <button id="url-cancel" style="flex:0 0 auto;">Cancel</button>
+        <button id="url-go" class="primary" style="flex:0 0 auto;">Fetch</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <script src="autofit.js"></script>
+  <script src="studio.js"></script>
+</body>
+</html>
