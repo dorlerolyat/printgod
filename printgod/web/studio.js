@@ -48,12 +48,16 @@
     history: [],
     future: [],
     busy: false,
+    docId: 0, // changes whenever a different document is loaded
+    ai: { catalog: {}, prefs: { models: {}, efforts: {}, resolved: {} }, lastRun: null, docId: 0, timer: null },
   };
 
   const $ = (id) => document.getElementById(id);
 
   function captureSnapshot() {
     return {
+      docId: state.docId,
+      payload: { ...state.payload, meta: { ...(state.payload.meta || {}) } },
       kind: state.payload.kind,
       title: $("doc-title").value,
       html: state.payload.kind === "html" ? $("doc-root").innerHTML : "",
@@ -76,6 +80,9 @@
       imgAlignY: state.imgAlignY,
       imgCutBorder: state.imgCutBorder,
       imgRepeat: state.imgRepeat,
+      imgNatW: state.imgNatW,
+      imgNatH: state.imgNatH,
+      space: $("doc-root").style.getPropertyValue("--pg-space"),
     };
   }
 
@@ -96,6 +103,16 @@
 
   function restoreSnapshot(snap) {
     if (!snap) return;
+    if (snap.docId !== state.docId || snap.kind !== state.payload.kind) {
+      renderPayload(snap.payload, false);
+      state.docId = snap.docId;
+    } else {
+      state.payload = snap.payload;
+      if (snap.kind === "pdf") rebuildPdfDom();
+    }
+    state.origImageB64 = snap.origImageB64;
+    state.imgNatW = snap.imgNatW;
+    state.imgNatH = snap.imgNatH;
     state.preset = snap.preset;
     state.accent = snap.accent;
     state.fontBody = snap.fontBody;
@@ -128,14 +145,7 @@
     document.querySelectorAll(".preset-btn").forEach((b) => b.classList.toggle("active", b.dataset.id === snap.preset));
     document.querySelectorAll(".swatch").forEach((s) => s.classList.toggle("active", s.dataset.c === snap.accent));
 
-    if (snap.kind !== state.payload.kind) {
-      if (snap.kind === "html") {
-        renderPayload({ kind: "html", title: snap.title, html: snap.html }, false);
-      } else if (snap.kind === "image") {
-        renderPayload({ kind: "image", title: snap.title, image_b64: snap.image_b64 }, false);
-        state.origImageB64 = snap.origImageB64;
-      }
-    } else if (snap.kind === "html") {
+    if (snap.kind === "html") {
       $("doc-root").innerHTML = snap.html;
     } else if (snap.kind === "image") {
       state.payload.image_b64 = snap.image_b64;
@@ -145,7 +155,8 @@
       $("btn-img-wb").classList.toggle("active", !!snap.imgOps.whiteboard);
     }
 
-    $("doc-root").style.removeProperty("--pg-space");
+    if (snap.space) $("doc-root").style.setProperty("--pg-space", snap.space);
+    else $("doc-root").style.removeProperty("--pg-space");
     applyDocStyles();
     updateUndoButtons();
   }
@@ -164,16 +175,98 @@
     toast("Redone");
   }
 
-  function setAiBusy(busy, label = "") {
+  function setAiBusy(busy) {
     state.busy = busy;
-    document.querySelectorAll(".ai-pill, #btn-ai-run, #ai-backend, #ollama-model").forEach((el) => {
+    document.querySelectorAll(".ai-pill, #btn-ai-run, #ai-backend, #ai-model, #ai-effort").forEach((el) => {
       el.disabled = busy;
     });
+    $("btn-ai-cancel").classList.toggle("hidden", !busy);
     const st = $("ai-status");
-    if (st) {
-      st.textContent = busy ? (label || "Working...") : "";
-      st.classList.toggle("hidden", !busy);
+    st.classList.toggle("hidden", !busy);
+    clearInterval(state.ai.timer);
+    if (busy) {
+      const started = Date.now();
+      const tick = () => { st.textContent = `Working ${Math.round((Date.now() - started) / 1000)}s`; };
+      tick();
+      state.ai.timer = setInterval(tick, 1000);
+    } else {
+      updateAiEffort();
     }
+  }
+
+  function fillSelect(sel, options, value) {
+    sel.innerHTML = "";
+    options.forEach(([v, label]) => {
+      const o = document.createElement("option");
+      o.value = v; o.textContent = label;
+      sel.appendChild(o);
+    });
+    if (value !== undefined) sel.value = value;
+  }
+
+  function savePrefs(patch) {
+    if (state.bridge) state.bridge.saveSettings(JSON.stringify(patch));
+  }
+
+  // --- AI model picker: always shows exactly what the next run will use ---
+  function loadAiModels() {
+    const backend = $("ai-backend").value;
+    if (!backend || !state.bridge) return;
+    if (state.ai.catalog[backend]) { renderAiModels(); return; }
+    fillSelect($("ai-model"), [["", "Loading models..."]]);
+    fillSelect($("ai-effort"), [["", "..."]]);
+    $("ai-info").textContent = "";
+    state.bridge.getAiModels(backend);
+  }
+
+  function renderAiModels() {
+    const backend = $("ai-backend").value;
+    const cat = state.ai.catalog[backend];
+    if (!cat) return;
+    const saved = state.ai.prefs.models[backend];
+    const model = cat.models.some((m) => m.id === saved) ? saved : cat.default_model;
+    fillSelect($("ai-model"), cat.models.map((m) => [m.id, m.label]), model);
+    updateAiEffort();
+  }
+
+  function updateAiEffort() {
+    const backend = $("ai-backend").value;
+    const cat = state.ai.catalog[backend];
+    if (!cat) return;
+    const model = cat.models.find((m) => m.id === $("ai-model").value);
+    const efforts = (model && model.efforts) || [];
+    const saved = state.ai.prefs.efforts[backend];
+    const effort = efforts.includes(saved) ? saved : efforts.includes("medium") ? "medium" : efforts[0];
+    if (efforts.length) fillSelect($("ai-effort"), efforts.map((e) => [e, e]), effort);
+    else fillSelect($("ai-effort"), [["", "Not adjustable"]]);
+    $("ai-effort").disabled = state.busy || !efforts.length;
+    updateAiInfo();
+  }
+
+  function updateAiInfo() {
+    const backend = $("ai-backend").value;
+    const model = $("ai-model").value;
+    const effort = $("ai-effort").value;
+    const box = $("ai-info");
+    box.innerHTML = "";
+    if (!model) return;
+    const line = (label, value) => {
+      const div = document.createElement("div");
+      const strong = document.createElement("strong");
+      strong.textContent = value;
+      div.append(`${label}: `, strong);
+      box.appendChild(div);
+    };
+    const seen = state.ai.prefs.resolved[`${backend}/${model}`];
+    const exact = seen && seen !== model ? ` (${seen} on last run)` : "";
+    line("Next run", `${model}${exact}${effort ? ` · ${effort} effort` : ""}`);
+    const r = state.ai.lastRun;
+    if (r) line("Last run", `${r.model}${r.effort ? ` · ${r.effort} effort` : ""} · ${r.seconds}s`);
+  }
+
+  function setExporting(on) {
+    $("btn-print").disabled = on;
+    $("btn-save-pdf").disabled = on;
   }
 
   function toast(msg, kind = "") {
@@ -372,6 +465,29 @@
     });
   }
 
+  function rebuildPdfDom() {
+    const pages = (state.payload.meta && state.payload.meta.pages) || [];
+    const [, hIn] = getPaperIn();
+    const usableH = Math.round((hIn - (state.borderless ? 0 : state.marginIn) * 2) * DPI);
+    $("doc-root").innerHTML = pages
+      .map((pg) => `<div class="pg-pdf-page" style="height:${usableH}px;"><img src="data:image/png;base64,${pg.b64}" alt="Page ${pg.page_num}"></div>`)
+      .join("");
+  }
+
+  // Call after paper, orientation, margin or borderless changes
+  function relayout() {
+    if (state.payload.kind === "pdf") rebuildPdfDom();
+    if (state.payload.kind === "image") applyDocStyles();
+    else updatePaperGeometry();
+  }
+
+  function setEditMode(on) {
+    if (on && !state.editMode) pushHistory();
+    state.editMode = on;
+    $("btn-edit").classList.toggle("active", on);
+    $("doc-root").contentEditable = on ? "true" : "false";
+  }
+
   function rebuildImageDom() {
     if (state.payload.kind !== "image") return;
     const doc = $("doc-root");
@@ -440,6 +556,8 @@
   function renderPayload(payload, recordHistory = false) {
     if (recordHistory) pushHistory();
     state.payload = payload || { kind: "empty", title: "Empty Canvas" };
+    state.docId = ++renderPayload._seq;
+    if (state.payload.kind !== "html") setEditMode(false);
     $("doc-title").value = state.payload.title || "Untitled";
     const doc = $("doc-root");
     $("fill-badge").classList.add("hidden");
@@ -475,13 +593,8 @@
       rebuildImageDom();
       syncImageControls();
     } else if (isPdf) {
-      const pages = (state.payload.meta && state.payload.meta.pages) || [];
       $("pdf-pages").value = (state.payload.meta && state.payload.meta.page_spec) || "all";
-      const [wIn, hIn] = getPaperIn();
-      const usableH = Math.round((hIn - (state.borderless ? 0 : state.marginIn) * 2) * DPI);
-      doc.innerHTML = pages
-        .map((pg) => `<div class="pg-pdf-page" style="height:${usableH}px;"><img src="data:image/png;base64,${pg.b64}" alt="Page ${pg.page_num}"></div>`)
-        .join("");
+      rebuildPdfDom();
     } else {
       doc.innerHTML = `
         <div class="empty-state">
@@ -489,6 +602,7 @@
           <p>Capture a screen region, grab your clipboard, paste a recipe URL, or drop a PDF/image/Markdown file anywhere here.</p>
           <div class="empty-actions">
             <button data-act="region">Capture Region</button>
+            <button data-act="scroll">Scroll Capture</button>
             <button data-act="ocr">Capture Text (OCR)</button>
             <button data-act="clipboard">Load Clipboard</button>
             <button data-act="url">Fetch URL</button>
@@ -502,6 +616,8 @@
 
     applyDocStyles();
   }
+
+  renderPayload._seq = 0;
 
   function selectPreset(id, setDefaultAccent = true, recordHistory = false) {
     const obj = PRESETS.find((p) => p.id === id);
@@ -651,12 +767,13 @@ ${imgExtra}
     $("btn-redo").addEventListener("click", redo);
 
     $("btn-region").addEventListener("click", () => state.bridge && state.bridge.captureRegion(false));
+    $("btn-scroll").addEventListener("click", () => state.bridge && state.bridge.captureScroll());
     $("btn-ocr").addEventListener("click", () => state.bridge && state.bridge.captureRegion(true));
     $("btn-clipboard").addEventListener("click", () => {
       if (!state.bridge) return;
       state.bridge.loadClipboard((raw) => {
         const res = JSON.parse(raw);
-        if (res.ok) { renderPayload(res.payload); toast("Loaded from clipboard", "ok"); }
+        if (res.ok) { renderPayload(res.payload, true); toast("Loaded from clipboard", "ok"); }
         else toast(res.error || "Clipboard empty", "err");
       });
     });
@@ -674,21 +791,26 @@ ${imgExtra}
       toast("Fetching URL...");
       state.bridge.fetchUrl(u);
     });
-    $("url-input").addEventListener("keydown", (e) => { if (e.key === "Enter") $("url-go").click(); });
+    $("url-input").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") $("url-go").click();
+      if (e.key === "Escape") $("url-cancel").click();
+    });
 
     $("btn-file").addEventListener("click", () => {
       if (!state.bridge) return;
       state.bridge.openFileDialog((raw) => {
         const res = JSON.parse(raw);
-        if (res.ok) renderPayload(res.payload);
+        if (res.ok) renderPayload(res.payload, true);
         else if (!res.cancelled) toast(res.error || "Could not open file", "err");
       });
     });
 
     $("btn-edit").addEventListener("click", () => {
-      state.editMode = !state.editMode;
-      $("btn-edit").classList.toggle("active", state.editMode);
-      $("paper-inner").contentEditable = state.editMode ? "true" : "false";
+      setEditMode(!state.editMode);
+    });
+    $("doc-root").addEventListener("input", () => {
+      clearTimeout(wireEvents._t);
+      wireEvents._t = setTimeout(updatePaperGeometry, 150);
     });
     $("btn-guides").addEventListener("click", () => {
       state.showGuides = !state.showGuides;
@@ -704,9 +826,7 @@ ${imgExtra}
     $("margin-slider").addEventListener("input", (e) => {
       state.marginIn = Number(e.target.value);
       $("margin-val").textContent = `${state.marginIn.toFixed(2)} in`;
-      if (state.payload.kind === "pdf") renderPayload(state.payload);
-      else if (state.payload.kind === "image") applyDocStyles();
-      else updatePaperGeometry();
+      relayout();
     });
     document.querySelectorAll(".margin-preset").forEach((b) => {
       b.addEventListener("click", () => {
@@ -715,8 +835,7 @@ ${imgExtra}
         state.marginIn = m;
         $("margin-slider").value = String(m);
         $("margin-val").textContent = `${m.toFixed(2)} in`;
-        if (state.payload.kind === "image") applyDocStyles();
-        else updatePaperGeometry();
+        relayout();
       });
     });
 
@@ -847,6 +966,22 @@ ${imgExtra}
       syncImageControls();
       applyImgOps();
     });
+    $("btn-img-copy").addEventListener("click", () => {
+      if (!state.bridge || !state.payload.image_b64) return;
+      state.bridge.copyImagePng(state.payload.image_b64, (raw) => {
+        const res = JSON.parse(raw);
+        if (res.ok) toast("Copied PNG to clipboard", "ok");
+        else toast(res.error || "Copy failed", "err");
+      });
+    });
+    $("btn-img-save").addEventListener("click", () => {
+      if (!state.bridge || !state.payload.image_b64) return;
+      state.bridge.saveImagePng(state.payload.image_b64, $("doc-title").value, (raw) => {
+        const res = JSON.parse(raw);
+        if (res.ok) toast(`Saved PNG to ${res.path}`, "ok");
+        else if (!res.cancelled) toast(res.error || "Save failed", "err");
+      });
+    });
     $("btn-img-ocr").addEventListener("click", () => {
       if (!state.bridge || !state.payload.image_b64) return;
       toast("Running OCR...");
@@ -866,9 +1001,11 @@ ${imgExtra}
       state.bridge.setPdfPages(state.payload.source_path, spec, (raw) => {
         const res = JSON.parse(raw);
         if (res.ok) {
+          pushHistory();
           state.payload.meta.pages = res.pages;
           state.payload.meta.page_spec = res.page_spec;
-          renderPayload(state.payload);
+          rebuildPdfDom();
+          updatePaperGeometry();
         } else toast(res.error || "Failed to load PDF pages", "err");
       });
     });
@@ -878,7 +1015,7 @@ ${imgExtra}
       state.bridge.extractPdfText(state.payload.source_path, spec, (raw) => {
         const res = JSON.parse(raw);
         if (res.ok) {
-          renderPayload({ kind: "html", title: state.payload.title, html: res.html, raw_text: res.raw_text });
+          renderPayload({ kind: "html", title: state.payload.title, html: res.html, raw_text: res.raw_text }, true);
           toast("Extracted PDF text for reflow!", "ok");
         } else toast(res.error || "No selectable text found", "err");
       });
@@ -888,54 +1025,62 @@ ${imgExtra}
     function triggerAi(mode, custom = "") {
       if (!state.bridge || state.busy || state.payload.kind !== "html") return;
       const backend = $("ai-backend").value;
+      const model = $("ai-model").value;
+      const effort = $("ai-effort").value;
       if (!backend) { toast("No AI CLI found", "err"); return; }
-      setAiBusy(true, `Running ${backend}...`);
-      toast(`Running ${backend}...`);
-      const ollamaModel = backend === "ollama" ? $("ollama-model").value : "";
-      state.bridge.runAiZhuzh(backend, mode, custom, $("doc-root").innerHTML, ollamaModel);
+      if (!model) { toast("No model selected for this backend", "err"); return; }
+      setAiBusy(true);
+      state.ai.docId = state.docId;
+      state.bridge.runAiZhuzh(JSON.stringify({ backend, model, effort, mode, custom, html: $("doc-root").innerHTML }));
     }
+    $("btn-ai-cancel").addEventListener("click", () => state.bridge && state.bridge.cancelAi());
     document.querySelectorAll(".ai-pill").forEach((b) => {
       b.addEventListener("click", () => triggerAi(b.dataset.mode, $("ai-custom").value));
     });
     $("btn-ai-run").addEventListener("click", () => triggerAi("custom", $("ai-custom").value));
     $("ai-backend").addEventListener("change", (e) => {
-      const isOllama = e.target.value === "ollama";
-      $("ollama-model").classList.toggle("hidden", !isOllama);
-      if (isOllama && state.bridge) {
-        state.bridge.getOllamaModels((raw) => {
-          const models = JSON.parse(raw);
-          const sel = $("ollama-model");
-          sel.innerHTML = "";
-          (models.length ? models : ["llama3.2"]).forEach((m) => {
-            const o = document.createElement("option");
-            o.value = m; o.textContent = m;
-            sel.appendChild(o);
-          });
-        });
-      }
+      savePrefs({ ai: { backend: e.target.value } });
+      loadAiModels();
+    });
+    $("ai-model").addEventListener("change", (e) => {
+      const backend = $("ai-backend").value;
+      state.ai.prefs.models[backend] = e.target.value;
+      savePrefs({ ai: { models: { [backend]: e.target.value } } });
+      updateAiEffort();
+    });
+    $("ai-effort").addEventListener("change", (e) => {
+      const backend = $("ai-backend").value;
+      state.ai.prefs.efforts[backend] = e.target.value;
+      savePrefs({ ai: { efforts: { [backend]: e.target.value } } });
+      updateAiInfo();
     });
 
     // Printer controls
-    $("printer-select").addEventListener("change", () => { populatePrinterControls(getSelectedPrinter()); updatePaperGeometry(); });
+    $("printer-select").addEventListener("change", (e) => {
+      populatePrinterControls(getSelectedPrinter());
+      relayout();
+      savePrefs({ printer: e.target.value });
+    });
     $("paper-select").addEventListener("change", (e) => {
       state.paperSize = e.target.value;
       const p = getSelectedPrinter();
       const canB = p && (p.borderless_sizes || []).includes(state.paperSize);
       $("borderless-wrap").classList.toggle("hidden", !canB);
       if (!canB) { state.borderless = false; $("borderless-chk").checked = false; }
-      updatePaperGeometry();
+      relayout();
+      savePrefs({ paper: state.paperSize });
     });
     $("orient-select").addEventListener("change", (e) => {
       state.orientation = e.target.value;
-      if (state.payload.kind === "image") applyDocStyles();
-      else updatePaperGeometry();
+      relayout();
     });
-    $("borderless-chk").addEventListener("change", (e) => { state.borderless = e.target.checked; updatePaperGeometry(); });
+    $("borderless-chk").addEventListener("change", (e) => { state.borderless = e.target.checked; relayout(); });
     $("btn-switch-color").addEventListener("click", (e) => {
       const target = e.target.dataset.target;
       if (target) {
         $("printer-select").value = target;
         populatePrinterControls(getSelectedPrinter());
+        relayout();
         toast(`Switched to ${target.replace(/_/g, " ")}`, "ok");
       }
     });
@@ -943,11 +1088,13 @@ ${imgExtra}
     // Print & Save PDF
     $("btn-print").addEventListener("click", () => {
       if (!state.bridge || state.payload.kind === "empty") return;
+      setExporting(true); // a second click mid-render would cancel this job
       toast("Rendering & sending to printer...");
       state.bridge.printDocument(buildPrintHtml(), JSON.stringify(currentPrintOptions()));
     });
     $("btn-save-pdf").addEventListener("click", () => {
       if (!state.bridge || state.payload.kind === "empty") return;
+      setExporting(true);
       state.bridge.savePdf(buildPrintHtml(), JSON.stringify(currentPrintOptions()));
     });
 
@@ -971,24 +1118,55 @@ ${imgExtra}
 
       bridge.regionFinished.connect((raw) => {
         const res = JSON.parse(raw);
-        if (res.ok) renderPayload(res.payload);
+        if (res.ok) renderPayload(res.payload, true);
         else if (res.error) toast(res.error, "err");
+      });
+      bridge.scrollFinished.connect((raw) => {
+        const res = JSON.parse(raw);
+        if (res.ok) {
+          renderPayload(res.payload, true);
+          const frames = res.payload.meta && res.payload.meta.frames;
+          toast(frames ? `Stitched ${frames} frames!` : "Scroll capture loaded", "ok");
+        } else if (res.error) toast(res.error, "err");
       });
       bridge.urlFinished.connect((raw) => {
         const res = JSON.parse(raw);
-        if (res.ok) { renderPayload(res.payload); toast("Loaded webpage", "ok"); }
+        if (res.ok) { renderPayload(res.payload, true); toast("Loaded webpage", "ok"); }
         else toast(res.error || "Failed to fetch URL", "err");
       });
       bridge.fileDropped.connect((path) => {
         bridge.openFilePath(path, (raw) => {
           const res = JSON.parse(raw);
-          if (res.ok) renderPayload(res.payload);
+          if (res.ok) renderPayload(res.payload, true);
           else toast(res.error || "Could not open file", "err");
         });
       });
-      bridge.aiFinished.connect((raw) => {
-        setAiBusy(false);
+      bridge.aiModelsReady.connect((raw) => {
         const res = JSON.parse(raw);
+        if (res.ok) state.ai.catalog[res.backend] = res;
+        if (res.backend !== $("ai-backend").value) return;
+        if (res.ok) { renderAiModels(); return; }
+        fillSelect($("ai-model"), [["", "Unavailable"]]);
+        fillSelect($("ai-effort"), [["", "-"]]);
+        const err = document.createElement("span");
+        err.className = "err";
+        err.textContent = res.error || "Could not list models";
+        $("ai-info").replaceChildren(err);
+      });
+      bridge.aiFinished.connect((raw) => {
+        const res = JSON.parse(raw);
+        if (res.run) {
+          state.ai.lastRun = res.run;
+          const key = `${res.run.backend}/${res.run.requested_model}`;
+          state.ai.prefs.resolved[key] = res.run.model;
+          savePrefs({ ai: { resolved: { [key]: res.run.model } } });
+        }
+        setAiBusy(false);
+        if (res.cancelled) { toast("AI Zhuzh cancelled"); return; }
+        if (res.ok && state.ai.docId !== state.docId) {
+          toast("AI result discarded: you opened a different document", "err");
+          return;
+        }
         if (res.ok && res.html) {
           pushHistory();
           $("doc-root").innerHTML = res.html;
@@ -996,12 +1174,13 @@ ${imgExtra}
           if (res.suggested_preset) selectPreset(res.suggested_preset, true, false);
           if (res.suggested_columns) { state.cols = String(res.suggested_columns); $("cols-select").value = state.cols; }
           applyDocStyles();
-          toast("AI Zhuzh applied! (Ctrl+Z to undo)", "ok");
+          toast(`Applied with ${res.run.model}${res.run.effort ? `, ${res.run.effort} effort` : ""} (Ctrl+Z to undo)`, "ok");
         } else {
           toast(res.error || "AI request failed", "err");
         }
       });
       bridge.exportFinished.connect((raw) => {
+        setExporting(false);
         const res = JSON.parse(raw);
         if (res.cancelled) return;
         if (res.ok) {
@@ -1018,6 +1197,11 @@ ${imgExtra}
         state.presetsCss = initData.presetsCss || "";
         state.paperDims = initData.paperDimensions || state.paperDims;
         state.printers = initData.printers || [];
+        const saved = initData.settings || {};
+        for (const k of ["models", "efforts", "resolved"]) {
+          state.ai.prefs[k] = { ...((saved.ai && saved.ai[k]) || {}) };
+        }
+        if (saved.paper) state.paperSize = saved.paper;
 
         // Printers
         const psel = $("printer-select");
@@ -1029,7 +1213,8 @@ ${imgExtra}
             o.textContent = p.name.replace(/_/g, " ") + (p.is_default ? " ★" : "");
             psel.appendChild(o);
           });
-          populatePrinterControls(state.printers[0]);
+          if (state.printers.some((p) => p.name === saved.printer)) psel.value = saved.printer;
+          populatePrinterControls(getSelectedPrinter());
         } else {
           const o = document.createElement("option");
           o.value = ""; o.textContent = "No printers found";
@@ -1062,6 +1247,7 @@ ${imgExtra}
             asel.appendChild(o);
           });
           asel.value = initData.defaultAiBackend || backends[0];
+          loadAiModels();
         } else {
           const o = document.createElement("option");
           o.value = ""; o.textContent = "None installed";

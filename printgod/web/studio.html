@@ -17,6 +17,7 @@
           PrintGod
         </span>
         <button id="btn-region" title="Capture screen region as image">Region</button>
+        <button id="btn-scroll" title="Capture a long scrolling screenshot">Scroll</button>
         <button id="btn-ocr" title="Capture screen region and extract editable text">OCR</button>
         <button id="btn-clipboard" title="Load clipboard (image, HTML, URL, text)">Clipboard</button>
         <button id="btn-url" title="Fetch URL in reader mode (recipe-aware)">URL</button>
@@ -219,6 +220,10 @@
             <button id="btn-img-rot" class="sm">Rotate 90°</button>
             <button id="btn-img-reset" class="sm">Reset</button>
           </div>
+          <div class="row">
+            <button id="btn-img-copy" class="sm">Copy PNG</button>
+            <button id="btn-img-save" class="sm">Save PNG</button>
+          </div>
           <button id="btn-img-ocr" class="primary">Extract &amp; Reflow (OCR)</button>
         </section>
 
@@ -239,9 +244,21 @@
             <span id="ai-status" class="badge hidden"></span>
           </div>
           <div class="row">
-            <select id="ai-backend" title="AI CLI backend"></select>
-            <select id="ollama-model" class="hidden" title="Ollama model"></select>
+            <div>
+              <div class="row-label"><span>Run with</span></div>
+              <select id="ai-backend" aria-label="AI backend"></select>
+            </div>
+            <div>
+              <div class="row-label"><span>Effort</span></div>
+              <select id="ai-effort" aria-label="AI effort" title="Higher effort thinks longer: slower, sometimes better"></select>
+            </div>
           </div>
+          <div>
+            <div class="row-label"><span>Model</span></div>
+            <select id="ai-model" aria-label="AI model"></select>
+          </div>
+          <div id="ai-info" class="ai-info"></div>
+          <button id="btn-ai-cancel" class="sm hidden">Cancel</button>
           <div class="pill-wrap">
             <button class="sm ai-pill" data-mode="recipe_card">Recipe Card</button>
             <button class="sm ai-pill" data-mode="fun">Make it Fun</button>

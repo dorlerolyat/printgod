@@ -26,7 +26,7 @@ from PyQt6.QtWebEngineCore import QWebEnginePage, QWebEngineSettings
 from PyQt6.QtWebEngineWidgets import QWebEngineView
 from PyQt6.QtWidgets import QApplication, QFileDialog, QMainWindow
 
-from .ai import detect_backends, list_ollama_models, run_ai_zhuzh
+from .ai import AiRun, detect_backends, list_models, run_ai_zhuzh
 from .capture import (
     DocumentPayload,
     capture_clipboard,
@@ -40,6 +40,8 @@ from .capture import (
     _text_to_html,
 )
 from .printers import PAPER_DIMENSIONS_IN, list_printers, print_pdf
+from .scroll import ScrollCaptureHUD, copy_pil_to_clipboard, select_region_geometry
+from .settings import load_settings, save_settings
 from .theme import load_theme
 
 WEB_DIR = Path(__file__).resolve().parent / "web"
@@ -106,8 +108,10 @@ class _Worker(QThread):
 
 class StudioBridge(QObject):
     aiFinished = pyqtSignal(str)
+    aiModelsReady = pyqtSignal(str)
     urlFinished = pyqtSignal(str)
     regionFinished = pyqtSignal(str)
+    scrollFinished = pyqtSignal(str)
     exportFinished = pyqtSignal(str)
     fileDropped = pyqtSignal(str)
 
@@ -117,27 +121,43 @@ class StudioBridge(QObject):
         self._payload = payload
         self._startup_error = startup_error
         self._workers: list[_Worker] = []
+        self._ai_run: AiRun | None = None
         self._pdf_page: QWebEnginePage | None = None
+        self._scroll_hud: ScrollCaptureHUD | None = None
         self._presets_css = (WEB_DIR / "presets.css").read_text(encoding="utf-8")
 
     def _spawn(self, fn, callback, *args, **kwargs) -> None:
         w = _Worker(fn, *args, **kwargs)
         self._workers.append(w)
 
-        def _cleanup(res: dict) -> None:
+        def _cleanup() -> None:
             if w in self._workers:
                 self._workers.remove(w)
             w.deleteLater()
-            callback(res)
 
-        w.done.connect(_cleanup)
+        w.done.connect(callback)
+        w.finished.connect(_cleanup)  # not `done`: the thread is still running when that fires
         w.start()
+
+    def shutdown(self) -> None:
+        """Stop background work so closing the window never leaves an AI process behind."""
+        if self._ai_run is not None:
+            self._ai_run.cancel()
+            self._ai_run = None
+        for w in list(self._workers):
+            w.done.disconnect()
+            w.finished.disconnect()
+            if not w.wait(1500):
+                w.terminate()
+                w.wait(500)
 
     @pyqtSlot(result=str)
     def getInitialState(self) -> str:
         printers = [p.to_dict() for p in list_printers()]
         backends = detect_backends()
-        default_backend = "claude" if "claude" in backends else (backends[0] if backends else "")
+        settings = load_settings()
+        saved_backend = (settings.get("ai") or {}).get("backend", "")
+        default_backend = saved_backend if saved_backend in backends else (backends[0] if backends else "")
         state = {
             "payload": self._payload.to_dict(),
             "startupError": self._startup_error,
@@ -146,6 +166,7 @@ class StudioBridge(QObject):
             "fonts": list_system_fonts(),
             "aiBackends": backends,
             "defaultAiBackend": default_backend,
+            "settings": settings,
             "theme": load_theme(),
             "presetsCss": self._presets_css,
         }
@@ -155,9 +176,21 @@ class StudioBridge(QObject):
     def refreshPrinters(self) -> str:
         return json.dumps([p.to_dict() for p in list_printers()])
 
-    @pyqtSlot(result=str)
-    def getOllamaModels(self) -> str:
-        return json.dumps(list_ollama_models())
+    @pyqtSlot(str)
+    def getAiModels(self, backend: str) -> None:
+        """List models off-thread (the Gemini CLI fetches its list over the network)."""
+        self._spawn(
+            list_models,
+            lambda res: self.aiModelsReady.emit(json.dumps({**res, "backend": backend})),
+            backend,
+        )
+
+    @pyqtSlot(str)
+    def saveSettings(self, patch_json: str) -> None:
+        try:
+            save_settings(json.loads(patch_json))
+        except (OSError, ValueError) as exc:
+            print(f"printgod: could not save settings: {exc}", file=sys.stderr)
 
     @pyqtSlot(bool)
     def captureRegion(self, ocr_mode: bool) -> None:
@@ -184,6 +217,71 @@ class StudioBridge(QObject):
                 self.regionFinished.emit(json.dumps({"ok": False, "cancelled": True}))
 
         QTimer.singleShot(220, _do_capture)
+
+    @pyqtSlot()
+    def captureScroll(self) -> None:
+        self._win.hide()
+
+        def _start_scroll() -> None:
+            sel = select_region_geometry()
+            if sel is None:
+                self._win.show()
+                self._win.raise_()
+                self._win.activateWindow()
+                self.scrollFinished.emit(json.dumps({"ok": False, "cancelled": True}))
+                return
+            geom, rect = sel
+            hud = ScrollCaptureHUD(geom, rect)
+            self._scroll_hud = hud
+
+            def _on_done(payload) -> None:
+                self._scroll_hud = None
+                self._win.show()
+                self._win.raise_()
+                self._win.activateWindow()
+                if payload is not None:
+                    self._payload = payload
+                    self.scrollFinished.emit(json.dumps({"ok": True, "payload": payload.to_dict()}))
+                else:
+                    self.scrollFinished.emit(json.dumps({"ok": False, "cancelled": True}))
+
+            hud.finished.connect(_on_done)
+            hud.show()
+
+        QTimer.singleShot(220, _start_scroll)
+
+    @pyqtSlot(str, result=str)
+    def copyImagePng(self, b64: str) -> str:
+        from .capture import _b64_to_img
+
+        try:
+            img = _b64_to_img(b64)
+            ok = copy_pil_to_clipboard(img)
+            return json.dumps({"ok": ok, "error": "" if ok else "wl-copy failed"})
+        except Exception as exc:
+            return json.dumps({"ok": False, "error": str(exc)})
+
+    @pyqtSlot(str, str, result=str)
+    def saveImagePng(self, b64: str, title: str) -> str:
+        from .capture import _b64_to_img
+
+        try:
+            safe = "".join(c if c.isalnum() or c in " -_" else "_" for c in (title or "screenshot")).strip() or "screenshot"
+            dest, _ = QFileDialog.getSaveFileName(
+                self._win,
+                "Save PNG",
+                str(Path.home() / "Pictures" / f"{safe}.png"),
+                "PNG Image (*.png)",
+            )
+            if not dest:
+                return json.dumps({"ok": False, "cancelled": True})
+            if not dest.lower().endswith(".png"):
+                dest += ".png"
+            img = _b64_to_img(b64)
+            img.save(dest, format="PNG")
+            return json.dumps({"ok": True, "path": dest})
+        except Exception as exc:
+            return json.dumps({"ok": False, "error": str(exc)})
 
     @pyqtSlot(result=str)
     def loadClipboard(self) -> str:
@@ -271,17 +369,35 @@ class StudioBridge(QObject):
         except Exception as exc:
             return json.dumps({"ok": False, "error": str(exc)})
 
-    @pyqtSlot(str, str, str, str, str)
-    def runAiZhuzh(self, backend: str, mode: str, custom_prompt: str, content_html: str, ollama_model: str) -> None:
+    @pyqtSlot(str)
+    def runAiZhuzh(self, request_json: str) -> None:
+        req = json.loads(request_json)
+        run = AiRun()
+        self._ai_run = run
+
+        def _done(res: dict[str, Any]) -> None:
+            if self._ai_run is run:  # otherwise it was cancelled and already reported
+                self._ai_run = None
+                self.aiFinished.emit(json.dumps(res))
+
         self._spawn(
             run_ai_zhuzh,
-            lambda res: self.aiFinished.emit(json.dumps(res)),
-            backend,
-            mode,
-            custom_prompt,
-            content_html,
-            ollama_model,
+            _done,
+            req["backend"],
+            req.get("mode", ""),
+            req.get("custom", ""),
+            req.get("html", ""),
+            model=req.get("model", ""),
+            effort=req.get("effort", ""),
+            run=run,
         )
+
+    @pyqtSlot()
+    def cancelAi(self) -> None:
+        if self._ai_run is not None:
+            self._ai_run.cancel()
+            self._ai_run = None
+            self.aiFinished.emit(json.dumps({"ok": False, "cancelled": True}))
 
     def _render_pdf(self, print_html: str, options: dict[str, Any], out_path: str, on_done) -> None:
         if self._pdf_page is not None:
@@ -388,6 +504,10 @@ class PrintGodWindow(QMainWindow):
 
         self.setCentralWidget(self.view)
         self.view.setUrl(QUrl.fromLocalFile(str(WEB_DIR / "studio.html")))
+
+    def closeEvent(self, event) -> None:
+        self.bridge.shutdown()
+        super().closeEvent(event)
 
     def dragEnterEvent(self, event) -> None:
         if event.mimeData().hasUrls():

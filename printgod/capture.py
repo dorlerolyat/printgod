@@ -14,7 +14,7 @@ import time
 from dataclasses import dataclass, field, asdict
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 import markdown as md_lib
 import requests
@@ -390,6 +390,35 @@ _AUTH_WALL_DOMAINS = {
 }
 
 
+def absolutize_urls(soup: BeautifulSoup, base_url: str) -> None:
+    """Resolve relative links and lazy-loaded images, which the sanitizer would otherwise drop."""
+    for img in soup.find_all("img"):
+        src = str(img.get("src") or "")
+        lazy = next((str(img[a]) for a in ("data-src", "data-lazy-src", "data-original") if img.get(a)), "")
+        if lazy and (not src or src.startswith("data:")):
+            src = lazy
+        if src and not src.startswith("data:"):
+            src = urljoin(base_url, src)
+        img["src"] = src
+    for a in soup.find_all("a", href=True):
+        a["href"] = urljoin(base_url, str(a["href"]))
+
+
+_CLUTTER_RE = re.compile(
+    r"\b(comment|sidebar|cookie|banner|popup|modal|share|social|newsletter|promo|advert|ad-)\b", re.I
+)
+
+
+def drop_clutter(soup: BeautifulSoup) -> None:
+    """Remove obvious ad/comment/share containers."""
+    for el in soup.find_all(True):
+        # Children of a removed container are already gone; page wrappers often carry classes like "has-sidebar"
+        if el.decomposed or el.name in ("html", "body", "main", "article"):
+            continue
+        if _CLUTTER_RE.search(" ".join(el.get("class") or []) + " " + str(el.get("id", ""))):
+            el.decompose()
+
+
 def fetch_url(url: str) -> DocumentPayload:
     """Fetch a web page and extract clean reader-mode content (recipe-aware)."""
     url = url.strip()
@@ -410,6 +439,9 @@ def fetch_url(url: str) -> DocumentPayload:
         stream=True,
     )
     resp.raise_for_status()
+    ctype = resp.headers.get("Content-Type", "").lower()
+    if ctype and not any(kind in ctype for kind in ("html", "xml", "text/")):
+        raise ValueError(f"That link is a {ctype.split(';')[0]} file, not a web page. Download it and use File instead.")
 
     chunks: list[bytes] = []
     total = 0
@@ -418,9 +450,10 @@ def fetch_url(url: str) -> DocumentPayload:
         if total > _MAX_FETCH_BYTES:
             break
         chunks.append(chunk)
-    raw = b"".join(chunks).decode(resp.encoding or "utf-8", errors="replace")
-
-    soup = BeautifulSoup(raw, "lxml")
+    # Without an explicit charset, requests assumes Latin-1 and garbles UTF-8 pages; let the parser detect it
+    charset = resp.encoding if "charset=" in ctype else None
+    soup = BeautifulSoup(b"".join(chunks), "lxml", from_encoding=charset)
+    absolutize_urls(soup, resp.url)
 
     # 1. Prefer Schema.org Recipe JSON-LD
     recipe = extract_recipe_from_soup(soup)
@@ -441,11 +474,7 @@ def fetch_url(url: str) -> DocumentPayload:
     for tag in soup.find_all(["script", "style", "nav", "footer", "aside", "noscript", "iframe", "form", "header"]):
         tag.decompose()
 
-    # Drop obvious ad/comment/share containers
-    for el in list(soup.find_all(True)):
-        cls_id = " ".join(el.get("class", []) or []) + " " + str(el.get("id", ""))
-        if re.search(r"\b(comment|sidebar|cookie|banner|popup|modal|share|social|newsletter|promo|advert|ad-)\b", cls_id, re.I):
-            el.decompose()
+    drop_clutter(soup)
 
     container = soup.find("article") or soup.find("main") or soup.body or soup
     cleaned = sanitize_html(str(container))

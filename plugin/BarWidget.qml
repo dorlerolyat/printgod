@@ -119,6 +119,11 @@ BarWidget {
         onTriggered: root.launch("--region")
       }
       ActionRow {
+        glyph: "󰞓"
+        label: strings.t("action.scroll")
+        onTriggered: root.launch("--scroll")
+      }
+      ActionRow {
         glyph: "󱄽"
         label: strings.t("action.ocr")
         onTriggered: root.launch("--ocr")
