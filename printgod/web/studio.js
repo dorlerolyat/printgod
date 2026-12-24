@@ -32,6 +32,8 @@
     paperSize: "Letter",
     orientation: "portrait",
     borderless: false,
+    grayscale: false,
+    printQuality: "",
     imgFit: "contain",
     imgScale: 100,
     imgWIn: 4.0,
@@ -345,10 +347,36 @@
       $("borderless-chk").checked = false;
     }
 
+    // Grayscale toggle (only for color printers)
+    $("grayscale-wrap").classList.toggle("hidden", !printer.supports_color);
+    if (!printer.supports_color) {
+      state.grayscale = false;
+      $("grayscale-chk").checked = false;
+    }
+
     // Duplex
     const hasDuplex = (printer.duplex_modes || []).some((d) => d !== "None");
     $("duplex-select").disabled = !hasDuplex;
     if (!hasDuplex) $("duplex-select").value = "None";
+
+    // Print Quality
+    const qSel = $("quality-select");
+    const modes = (printer.quality_modes && printer.quality_modes.length)
+      ? printer.quality_modes
+      : ["Draft", "Normal", "High"];
+    qSel.innerHTML = "";
+    for (const m of modes) {
+      const opt = document.createElement("option");
+      opt.value = m;
+      opt.textContent = `Quality: ${m}`;
+      qSel.appendChild(opt);
+    }
+    const prevQ = state.printQuality;
+    const defQ = printer.default_quality && modes.includes(printer.default_quality)
+      ? printer.default_quality
+      : (modes.includes("Normal") ? "Normal" : modes[0]);
+    state.printQuality = modes.includes(prevQ) ? prevQ : defQ;
+    qSel.value = state.printQuality;
 
     updatePrinterNudge();
   }
@@ -494,6 +522,22 @@
     const src = `data:image/png;base64,${state.payload.image_b64 || state.origImageB64}`;
     const count = Math.max(1, state.imgRepeat || 1);
     doc.innerHTML = Array.from({ length: count }, () => `<img class="pg-main-img" src="${src}" alt="Captured image">`).join("");
+    const firstImg = doc.querySelector("img.pg-main-img");
+    if (firstImg && (!state.imgNatW || !state.imgNatH)) {
+      firstImg.addEventListener("load", () => {
+        if (firstImg.naturalWidth && firstImg.naturalHeight) {
+          state.imgNatW = firstImg.naturalWidth;
+          state.imgNatH = firstImg.naturalHeight;
+          applyDocStyles();
+        }
+      }, { once: true });
+    }
+  }
+
+  function imgObjectPosition() {
+    const xMap = { "flex-start": "left", center: "center", "flex-end": "right" };
+    const yMap = { "flex-start": "top", center: "center", "flex-end": "bottom" };
+    return `${xMap[state.imgAlignX] || "center"} ${yMap[state.imgAlignY] || "center"}`;
   }
 
   function applyDocStyles() {
@@ -504,6 +548,7 @@
       if (state.imgCutBorder) doc.classList.add("cut-border");
     }
     if (state.payload.kind === "pdf") doc.classList.add("mode-pdf");
+    if (state.grayscale) doc.classList.add("pg-grayscale");
 
     doc.style.setProperty("--pg-accent", state.accent);
     if (state.fontBody) doc.style.setProperty("--pg-font-body", `"${state.fontBody}", sans-serif`);
@@ -517,6 +562,7 @@
     if (state.payload.kind === "image") {
       const box = computeImageBoxIn();
       doc.style.setProperty("--pg-img-fit", box.fit);
+      doc.style.setProperty("--pg-img-pos", imgObjectPosition());
       doc.style.setProperty("--pg-img-w", `${box.wIn.toFixed(3)}in`);
       doc.style.setProperty("--pg-img-h", `${box.hIn.toFixed(3)}in`);
       doc.style.setProperty("--pg-img-ax", state.imgAlignX);
@@ -677,6 +723,7 @@
       const box = computeImageBoxIn();
       inlineVars.push(
         `--pg-img-fit:${box.fit}`,
+        `--pg-img-pos:${imgObjectPosition()}`,
         `--pg-img-w:${box.wIn.toFixed(3)}in`,
         `--pg-img-h:${box.hIn.toFixed(3)}in`,
         `--pg-img-ax:${state.imgAlignX}`,
@@ -709,20 +756,36 @@ ${imgExtra}
 </html>`;
   }
 
+  function pickGrayscaleColorMode(printer) {
+    const modes = (printer && printer.color_modes) || [];
+    for (const pref of ["Gray", "Grayscale", "DeviceGray", "KGray", "Black"]) {
+      const hit = modes.find((m) => m.toLowerCase() === pref.toLowerCase());
+      if (hit) return hit;
+    }
+    return modes.find((m) => /gray|mono|black/i.test(m)) || "";
+  }
+
   function currentPrintOptions() {
     const p = getSelectedPrinter();
+    const wantGray = state.grayscale || state.preset === "ink-saver";
     const opts = {
       printer: p ? p.name : "",
       title: $("doc-title").value || "PrintGod",
       paper_size: state.paperSize,
       orientation: state.orientation,
       borderless: state.borderless,
+      grayscale: wantGray,
       margin_in: state.borderless ? 0 : state.marginIn,
       duplex: $("duplex-select").value,
+      print_quality: $("quality-select").value,
+      quality_option_key: (p && p.quality_modes && p.quality_modes.length)
+        ? (p.quality_option_key || "cupsPrintQuality")
+        : "print-quality",
       copies: Number($("copies-input").value) || 1,
     };
-    if (state.preset === "ink-saver" && p && (p.color_modes || []).includes("Gray")) {
-      opts.color_mode = "Gray";
+    if (wantGray && p) {
+      const grayMode = pickGrayscaleColorMode(p);
+      if (grayMode) opts.color_mode = grayMode;
     }
     return opts;
   }
@@ -884,7 +947,36 @@ ${imgExtra}
     $("img-scale-slider").addEventListener("input", (e) => {
       state.imgScale = Number(e.target.value);
       $("img-scale-val").textContent = `${state.imgScale}%`;
-      if (state.imgFit === "exact") state.imgFit = "contain";
+      if (state.imgFit === "exact") {
+        state.imgFit = "contain";
+        $("img-fit").value = "contain";
+      }
+      applyDocStyles();
+    });
+    $("btn-img-fit-page").addEventListener("click", () => {
+      pushHistory();
+      state.imgFit = "contain";
+      state.imgScale = 100;
+      state.imgAlignX = "center";
+      state.imgAlignY = "center";
+      if (state.imgRepeat !== 1) {
+        state.imgRepeat = 1;
+        rebuildImageDom();
+      }
+      syncImageControls();
+      applyDocStyles();
+    });
+    $("btn-img-fill-page").addEventListener("click", () => {
+      pushHistory();
+      state.imgFit = "cover";
+      state.imgScale = 100;
+      state.imgAlignX = "center";
+      state.imgAlignY = "center";
+      if (state.imgRepeat !== 1) {
+        state.imgRepeat = 1;
+        rebuildImageDom();
+      }
+      syncImageControls();
       applyDocStyles();
     });
     document.querySelectorAll(".img-scale-preset").forEach((b) => {
@@ -1074,6 +1166,14 @@ ${imgExtra}
       state.orientation = e.target.value;
       relayout();
     });
+    $("quality-select").addEventListener("change", (e) => {
+      state.printQuality = e.target.value;
+      savePrefs({ quality: state.printQuality });
+    });
+    $("grayscale-chk").addEventListener("change", (e) => {
+      state.grayscale = e.target.checked;
+      applyDocStyles();
+    });
     $("borderless-chk").addEventListener("change", (e) => { state.borderless = e.target.checked; relayout(); });
     $("btn-switch-color").addEventListener("click", (e) => {
       const target = e.target.dataset.target;
@@ -1202,6 +1302,7 @@ ${imgExtra}
           state.ai.prefs[k] = { ...((saved.ai && saved.ai[k]) || {}) };
         }
         if (saved.paper) state.paperSize = saved.paper;
+        if (saved.quality) state.printQuality = saved.quality;
 
         // Printers
         const psel = $("printer-select");

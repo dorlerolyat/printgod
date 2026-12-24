@@ -141,9 +141,9 @@
 
           <div class="row">
             <select id="img-fit" title="Sizing mode">
-              <option value="contain" selected>Fit (keep ratio)</option>
-              <option value="cover">Fill page (crop)</option>
-              <option value="fill">Stretch</option>
+              <option value="contain" selected>Fit page (keep ratio)</option>
+              <option value="cover">Fill page (crop, keep ratio)</option>
+              <option value="fill">Stretch (ignore ratio)</option>
               <option value="exact">Exact size (in)</option>
             </select>
           </div>
@@ -165,6 +165,8 @@
           <div>
             <div class="row-label"><span>Quick Print Sizes (inches)</span></div>
             <div class="pill-wrap">
+              <button id="btn-img-fit-page" class="sm" title="Fit entire image to page while keeping aspect ratio">Fit Page</button>
+              <button id="btn-img-fill-page" class="sm" title="Fill entire page while keeping aspect ratio (crops overflow)">Fill Page (Crop)</button>
               <button class="sm img-size-preset" data-w="4" data-h="6">4×6</button>
               <button class="sm img-size-preset" data-w="6" data-h="4">6×4</button>
               <button class="sm img-size-preset" data-w="5" data-h="7">5×7</button>
@@ -299,7 +301,21 @@
             <option value="DuplexNoTumble">2-sided (long)</option>
             <option value="DuplexTumble">2-sided (short)</option>
           </select>
-          <input id="copies-input" type="number" min="1" max="99" value="1" title="Copies" style="max-width: 62px;">
+          <select id="quality-select" aria-label="Print quality" title="Print quality">
+            <option value="Draft">Quality: Draft</option>
+            <option value="Normal" selected>Quality: Normal</option>
+            <option value="High">Quality: High</option>
+          </select>
+        </div>
+
+        <div class="row">
+          <label class="row" style="flex:0 0 auto; font-size:11.5px; color:var(--muted); gap:6px;">
+            <span>Copies</span>
+            <input id="copies-input" type="number" min="1" max="99" value="1" title="Copies" style="width: 58px;">
+          </label>
+          <label id="grayscale-wrap" class="row hidden" style="flex:0 0 auto; font-size:11.5px; color:var(--muted); gap:4px; cursor:pointer; margin-left:auto;" title="Print in black &amp; white / grayscale">
+            <input id="grayscale-chk" type="checkbox"> Grayscale
+          </label>
           <label id="borderless-wrap" class="row hidden" style="flex:0 0 auto; font-size:11.5px; color:var(--muted); gap:4px; cursor:pointer;">
             <input id="borderless-chk" type="checkbox"> Borderless
           </label>

@@ -28,6 +28,10 @@
   print-color-adjust: exact;
 }
 
+.pg-doc.pg-grayscale {
+  filter: grayscale(100%);
+}
+
 .pg-doc *, .pg-doc *::before, .pg-doc *::after {
   box-sizing: border-box;
 }
@@ -645,6 +649,7 @@
   height: var(--pg-img-h, 100%);
   max-width: none;
   object-fit: var(--pg-img-fit, contain);
+  object-position: var(--pg-img-pos, center center);
   flex: 0 0 auto;
 }
 .pg-doc.mode-image.cut-border img.pg-main-img {

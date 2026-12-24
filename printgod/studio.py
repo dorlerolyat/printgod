@@ -123,6 +123,7 @@ class StudioBridge(QObject):
         self._workers: list[_Worker] = []
         self._ai_run: AiRun | None = None
         self._pdf_page: QWebEnginePage | None = None
+        self._pdf_tmp_html: str | None = None
         self._scroll_hud: ScrollCaptureHUD | None = None
         self._presets_css = (WEB_DIR / "presets.css").read_text(encoding="utf-8")
 
@@ -139,8 +140,17 @@ class StudioBridge(QObject):
         w.finished.connect(_cleanup)  # not `done`: the thread is still running when that fires
         w.start()
 
+    def _cleanup_pdf_tmp(self) -> None:
+        if self._pdf_tmp_html:
+            try:
+                os.unlink(self._pdf_tmp_html)
+            except OSError:
+                pass
+            self._pdf_tmp_html = None
+
     def shutdown(self) -> None:
         """Stop background work so closing the window never leaves an AI process behind."""
+        self._cleanup_pdf_tmp()
         if self._ai_run is not None:
             self._ai_run.cancel()
             self._ai_run = None
@@ -402,27 +412,52 @@ class StudioBridge(QObject):
     def _render_pdf(self, print_html: str, options: dict[str, Any], out_path: str, on_done) -> None:
         if self._pdf_page is not None:
             self._pdf_page.deleteLater()
+        self._cleanup_pdf_tmp()
+
         page = QWebEnginePage(self._win)
         page.settings().setAttribute(QWebEngineSettings.WebAttribute.PrintElementBackgrounds, True)
         page.settings().setAttribute(QWebEngineSettings.WebAttribute.LocalContentCanAccessFileUrls, False)
         page.settings().setAttribute(QWebEngineSettings.WebAttribute.LocalContentCanAccessRemoteUrls, True)
         self._pdf_page = page
 
+        # Write HTML to a temp file and load via file:// URL so large embedded images
+        # do not hit QtWebEngine/Chromium's 2 MB data-URL limit in setHtml().
+        fd, tmp_html = tempfile.mkstemp(prefix="printgod-render-", suffix=".html")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(print_html)
+        except OSError:
+            try:
+                os.unlink(tmp_html)
+            except OSError:
+                pass
+            on_done(out_path, False)
+            return
+        self._pdf_tmp_html = tmp_html
+
         layout = build_page_layout(options)
+        finished = {"done": False}
+
+        def _finish(file_path: str, success: bool) -> None:
+            if finished["done"]:
+                return
+            finished["done"] = True
+            self._cleanup_pdf_tmp()
+            on_done(file_path, success)
 
         def _on_pdf_written(file_path: str, success: bool) -> None:
-            on_done(file_path, success)
+            _finish(file_path, success)
 
         def _on_loaded(ok: bool) -> None:
             if not ok:
-                on_done(out_path, False)
+                _finish(out_path, False)
                 return
             # Give layout/fonts one tick to settle
             QTimer.singleShot(80, lambda: page.printToPdf(out_path, layout))
 
         page.pdfPrintingFinished.connect(_on_pdf_written)
         page.loadFinished.connect(_on_loaded)
-        page.setHtml(print_html, QUrl("https://printgod.local/"))
+        page.setUrl(QUrl.fromLocalFile(tmp_html))
 
     @pyqtSlot(str, str)
     def printDocument(self, print_html: str, options_json: str) -> None:

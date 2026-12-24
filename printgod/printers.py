@@ -51,6 +51,9 @@ class PrinterInfo:
     default_media_type: str = ""
     input_slots: list[str] = field(default_factory=list)
     default_input_slot: str = ""
+    quality_modes: list[str] = field(default_factory=list)
+    default_quality: str = ""
+    quality_option_key: str = "cupsPrintQuality"
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -149,6 +152,10 @@ def parse_lpoptions_l(output: str, info: PrinterInfo) -> PrinterInfo:
         elif key == "InputSlot":
             info.input_slots = cleaned
             info.default_input_slot = default_val
+        elif key in ("cupsPrintQuality", "PrintQuality"):
+            info.quality_modes = cleaned
+            info.default_quality = default_val or (cleaned[0] if cleaned else "")
+            info.quality_option_key = key
 
     return info
 
@@ -220,6 +227,8 @@ def build_lp_command(pdf_path: str, options: dict[str, Any]) -> list[str]:
     color_mode = str(options.get("color_mode", "")).strip()
     if color_mode:
         argv.extend(["-o", f"ColorModel={color_mode}"])
+    elif options.get("grayscale"):
+        argv.extend(["-o", "print-color-mode=monochrome"])
 
     media_type = str(options.get("media_type", "")).strip()
     if media_type:
@@ -228,6 +237,18 @@ def build_lp_command(pdf_path: str, options: dict[str, Any]) -> list[str]:
     input_slot = str(options.get("input_slot", "")).strip()
     if input_slot:
         argv.extend(["-o", f"InputSlot={input_slot}"])
+
+    quality = str(options.get("print_quality", "")).strip()
+    if quality:
+        quality_key = str(options.get("quality_option_key", "cupsPrintQuality")).strip()
+        if quality_key not in ("cupsPrintQuality", "PrintQuality", "print-quality"):
+            quality_key = "cupsPrintQuality"
+        if quality_key == "print-quality":
+            ipp_map = {"draft": "3", "normal": "4", "high": "5"}
+            ipp_val = ipp_map.get(quality.lower(), quality)
+            argv.extend(["-o", f"print-quality={ipp_val}"])
+        else:
+            argv.extend(["-o", f"{quality_key}={quality}"])
 
     if options.get("fit_to_page"):
         argv.extend(["-o", "fit-to-page"])
